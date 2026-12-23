@@ -25,6 +25,24 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .segmented button::after { content: attr(data-text); font-weight: 500; visibility: hidden; }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 
+.fold-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; text-align: left; color: var(--muted); }
+.fold-head b { margin-left: auto; font-weight: 500; color: var(--ink); }
+.fold-head svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: rotate 200ms ease-out; }
+.fold-head:hover svg { color: var(--ink); }
+.fold[data-open="true"] .fold-head svg { rotate: 180deg; }
+.fold-body { height: 0; margin: 0 -4px -4px; overflow: hidden; visibility: hidden; opacity: 0; transition: height 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms ease-out, visibility 220ms; }
+.fold[data-open="true"] .fold-body { height: auto; visibility: visible; opacity: 1; }
+.fold-body > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px 4px 4px; }
+.fold-body button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 14px; line-height: 1.2; text-align: left; }
+.fold-body button:hover { border-color: rgb(0 0 0 / 0.3); }
+.fold-body button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 500; }
+.fold-body > div:has(svg) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fold-body button:has(svg) { flex-direction: column; justify-content: center; gap: 6px; min-height: 64px; padding: 8px 2px; font-size: 11.5px; letter-spacing: -0.01em; text-align: center; }
+.fold-body button:has(svg)[aria-pressed="true"] { font-weight: 400; }
+.style-icon { width: 32px; height: 24px; flex-shrink: 0; }
+.style-icon path { stroke: rgb(0 0 0 / 0.18); stroke-width: 0.5; }
+@media (prefers-reduced-motion: reduce) { .fold-body, .fold-head svg { transition: none; } }
+
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .stepper { display: grid; gap: 8px; color: var(--muted); }
 .stepper > div { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; padding: 1px; border-radius: 10px; background: var(--fill); text-align: center; }

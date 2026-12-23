@@ -54,11 +54,12 @@ function photoSpot(level, rects, room) {
 /**
  * First-person movement. Drag to look, W A S D or arrow keys to move, or tap the floor to walk there.
  * `pad` holds the on-screen buttons being pressed. `tour` walks through every room by itself, and stops when you take over.
+ * `site` is a real street: { start, keep(x, y, radius), ghost }. `keep` stops you at other homes and the edge of the area. `ghost` means the home is hidden.
  * Position is kept in plan feet, so the small map can use it directly.
  */
-export default function Walker({ house, state, jump, onMove, pad, tour, onTourEnd }) {
+export default function Walker({ house, state, jump, onMove, pad, tour, onTourEnd, site }) {
   const { camera, gl, scene } = useThree();
-  const rects = useMemo(() => blockers(house), [house]);
+  const ghost = !!site?.ghost, rects = useMemo(() => (ghost ? house.levels.map(() => []) : blockers(house)), [house, ghost]);
   const me = useRef(null), keys = useRef({}), goal = useRef(null), said = useRef(0), guide = useRef(null), ended = useRef(onTourEnd);
   ended.current = onTourEnd;
 
@@ -75,13 +76,13 @@ export default function Walker({ house, state, jump, onMove, pad, tour, onTourEn
     const s = clearSpot(rects[level], room, room.x + room.w / 2, room.y + room.h / 2);
     return { x: s.x, y: s.y, level, yaw: bestView(rects[level], s.x, s.y) };
   };
-  if (!me.current) { const s = stand(0, -1); me.current = { ...s, pitch: -0.04, lookYaw: s.yaw, lookPitch: -0.04, vx: 0, vy: 0, h: 0, enter: 0, from: camera.position.clone(), fromQ: camera.quaternion.clone(), bob: 0 }; }
+  if (!me.current) { const s = site?.start || stand(0, -1); me.current = { ...s, pitch: -0.04, lookYaw: s.yaw, lookPitch: -0.04, vx: 0, vy: 0, h: 0, enter: 0, from: camera.position.clone(), fromQ: camera.quaternion.clone(), bob: 0 }; }
 
   // The house changed under us, for example a wall moved. Step out of anything we are now inside.
   useEffect(() => { const m = me.current; m.level = Math.min(m.level, house.levels.length - 1); [m.x, m.y] = slide(rects[m.level], m.x, m.y, RADIUS); }, [rects, house]);
   useEffect(() => {
     if (!jump) return;
-    const m = me.current, s = jump.room != null ? stand(jump.level, jump.room) : { x: jump.x, y: jump.y, level: jump.level, yaw: m.yaw };
+    const m = me.current, s = jump.room != null ? stand(jump.level, jump.room) : { x: jump.x, y: jump.y, level: jump.level, yaw: jump.yaw ?? m.yaw };
     Object.assign(m, s, { from: camera.position.clone(), fromQ: camera.quaternion.clone(), enter: 0, pitch: s.pitch ?? -0.04, lookPitch: s.pitch ?? -0.04, lookYaw: s.yaw, vx: 0, vy: 0 }); goal.current = null;
   }, [jump]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -104,7 +105,7 @@ export default function Walker({ house, state, jump, onMove, pad, tour, onTourEn
         const b = el.getBoundingClientRect(), ray = new THREE.Raycaster();
         ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), camera);
         const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.isMesh && !h.object.material.transparent && h.distance > 0.5);
-        if (hit) { const [x, y] = house.toPlan(hit.point.x, hit.point.z); goal.current = { x, y, left: 6 }; }
+        if (hit) { const [x, y] = house.toPlan(hit.point.x, hit.point.z); goal.current = { x, y, left: site ? 20 : 6 }; }
       }
       drag = null;
     };
@@ -153,9 +154,9 @@ export default function Walker({ house, state, jump, onMove, pad, tour, onTourEn
     if (on) { const t = stairProgress(on.run, m.x, m.y), lower = house.levels[on.i]; floor = lower.base + t * (lower.height + FLOOR_GAP); m.level = t > 0.5 ? on.i + 1 : on.i; }
     const slow = on ? 0.6 : 1;
     [m.x, m.y] = slide(rects[m.level], m.x + m.vx * dt * slow, m.y + m.vy * dt * slow, RADIUS);
-    const b = house.box; m.x = Math.max(b.x0 - 60, Math.min(b.x1 + 60, m.x)); m.y = Math.max(b.y0 - 60, Math.min(b.y1 + 50, m.y));
+    const b = house.box; if (site) [m.x, m.y] = site.keep(m.x, m.y, RADIUS + 0.4); else { m.x = Math.max(b.x0 - 60, Math.min(b.x1 + 60, m.x)); m.y = Math.max(b.y0 - 60, Math.min(b.y1 + 50, m.y)); }
     if (goal.current && Math.hypot(m.x - px, m.y - py) < 0.004 && m.enter >= 1) goal.current.left -= dt * 6;
-    if (!on && m.level === 0 && !house.levels[0].rooms.some((r) => m.x > r.x - 0.4 && m.x < r.x + r.w + 0.4 && m.y > r.y - 0.4 && m.y < r.y + r.h + 0.4)) floor = house.ground;
+    if (ghost || (!on && m.level === 0 && !house.levels[0].rooms.some((r) => m.x > r.x - 0.4 && m.x < r.x + r.w + 0.4 && m.y > r.y - 0.4 && m.y < r.y + r.h + 0.4))) floor = house.ground;
     m.h = ease(m.h, floor, 10, dt);
     m.bob += Math.hypot(m.x - px, m.y - py) * 1.6;
 
@@ -163,8 +164,8 @@ export default function Walker({ house, state, jump, onMove, pad, tour, onTourEn
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(m.lookPitch, m.lookYaw, 0, "YXZ"));
     if (m.enter < 1) { m.enter = Math.min(1, m.enter + dt / 1.1); const e = m.enter < 0.5 ? 4 * m.enter ** 3 : 1 - (-2 * m.enter + 2) ** 3 / 2; camera.position.lerpVectors(m.from, to, e); camera.quaternion.slerpQuaternions(m.fromQ, q, e); m.h = floor; }
     else { camera.position.copy(to); camera.quaternion.copy(q); }
-    m.indoors = !!on || house.levels[m.level].rooms.some((r) => m.x > r.x && m.x < r.x + r.w && m.y > r.y && m.y < r.y + r.h);
-    state.current = m;
+    m.indoors = !ghost && (!!on || house.levels[m.level].rooms.some((r) => m.x > r.x && m.x < r.x + r.w && m.y > r.y && m.y < r.y + r.h));
+    [m.sx, m.sz] = [sx, sz]; state.current = m;
     said.current += dt;
     if (said.current > 0.08) { said.current = 0; onMove?.({ x: m.x, y: m.y, level: m.level, yaw: m.lookYaw }); }
   });

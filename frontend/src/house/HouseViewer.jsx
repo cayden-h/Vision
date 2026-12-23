@@ -21,7 +21,7 @@ function Map({ story, me, level, onGo }) {
 
 const ARROWS = [["f", "Walk forward", "M12 19V6M6 11.5 12 5.5l6 6"], ["tl", "Turn left", "M9.5 6 4.5 11l5 5M5 11h8.5a5.5 5.5 0 0 1 5.5 5.5V18"], ["b", "Walk back", "M12 5v13M6 12.5l6 6 6-6"], ["tr", "Turn right", "m14.5 6 5 5-5 5M19 11h-8.5A5.5 5.5 0 0 0 5 16.5V18"]];
 /** Hold a button to move, for touch screens and anyone who does not want to use the keyboard. */
-function MovePad({ pad }) {
+export function MovePad({ pad }) {
   const hold = (key, on) => (e) => { if (on) e.currentTarget.setPointerCapture?.(e.pointerId); pad.current[key] = on; };
   useEffect(() => { const held = pad.current, clear = () => Object.keys(held).forEach((k) => { held[k] = false; }); window.addEventListener("blur", clear); return () => { clear(); window.removeEventListener("blur", clear); }; }, [pad]);
   const byKey = (key, on) => (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); pad.current[key] = on; } };

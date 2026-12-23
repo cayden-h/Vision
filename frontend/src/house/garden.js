@@ -59,7 +59,7 @@ export function gardenKit() {
   for (let i = 0; i < 9; i++) { const a = rnd() * 6.28, x = (rnd() - 0.5) * 0.9, z = (rnd() - 0.5) * 0.9, h = 0.16 + rnd() * 0.17, w = 0.022, lean = 0.1; const dx = Math.cos(a), dz = Math.sin(a); p.push(x - dx * w, 0, z - dz * w, x + dx * w, 0, z + dz * w, x - dz * lean, h, z + dx * lean); for (let k = 0; k < 3; k++) { n.push(0, 1, 0); const l = k === 2 ? 1.12 : 0.62; c.push(l, l, l); } }
   blade.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); blade.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); blade.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
   kit = {
-    trees: [tree(11, 30000, 0.23), tree(29, 30000, 0.23)], far: { ...tree(47, 2600, 0.68) }, shrubs: [shrub(3), shrub(8)], grass: blade,
+    trees: [tree(11, 30000, 0.23), tree(29, 30000, 0.23)], far: { ...tree(47, 2600, 0.68) }, mid: [tree(11, 6500, 0.46), tree(61, 6500, 0.46)], shrubs: [shrub(3), shrub(8)], grass: blade,
     leaf: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.75, side: THREE.DoubleSide }),
     bark: bark(),
     blades: new THREE.MeshStandardMaterial({ vertexColors: true, color: "#8fa368", roughness: 1, side: THREE.DoubleSide }),

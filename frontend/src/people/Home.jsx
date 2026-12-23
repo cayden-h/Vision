@@ -42,7 +42,7 @@ export default function Home() {
     <div className="page">
       <header className="page-head"><h1>Your projects</h1><button type="button" className="primary" onClick={() => navigate("/plan")}>New plan</button></header>
       {projects.length === 0 ? <div className="empty is-inline"><h2>Nothing here yet</h2><p>Set a budget and Vision draws a first plan for you.</p></div>
-        : <div className="cards">{projects.map((p) => <Card key={p.id} project={p} onOpen={() => open(p, "/preview3d")}><div className="card-go"><button type="button" onClick={() => open(p, "/develop")}>Edit plan</button><button type="button" onClick={() => open(p, "/schedule")}>Schedule</button><button type="button" onClick={() => open(p, "/feasibility")}>Land</button></div><Manage project={p} /></Card>)}</div>}
+        : <div className="cards">{projects.map((p) => <Card key={p.id} project={p} onOpen={() => open(p, "/preview3d")}><div className="card-go">{!storiesOf(p) ? <button type="button" onClick={() => open(p, "/plan", { finish: p.id, back: "/develop" })}>Make the floor plan</button> : <><button type="button" onClick={() => open(p, "/develop")}>Edit plan</button><button type="button" onClick={() => open(p, "/schedule")}>Schedule</button><button type="button" onClick={() => open(p, "/feasibility")}>Land</button></>}</div><Manage project={p} /></Card>)}</div>}
     </div>
   );
 }

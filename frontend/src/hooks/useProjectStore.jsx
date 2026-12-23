@@ -1,6 +1,5 @@
-import { createContext, useContext, useState, useCallback, useEffect } from "react";
-import { DEMO_PROJECT } from "../data/demoProject";
-import { DEMO_PROJECT_ID } from "../services/localStore";
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { peekProject, projectsApi } from "../services/localStore";
 
 /**
  * Shared project state across all Tier 1 screens.
@@ -17,8 +16,7 @@ function readPersistedProject() {
     const raw = localStorage.getItem(PERSIST_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    // Restore if we have a floor plan OR a saved project location.
-    if (!parsed?.floorPlan?.rooms?.length && !parsed?.projectLocation) return null;
+    if (!parsed?.floorPlan?.rooms?.length && !parsed?.projectId) return null;
     return parsed;
   } catch (err) {
     if (import.meta.env.DEV) console.warn("[Vision] Failed to read persisted project:", err);
@@ -28,9 +26,8 @@ function readPersistedProject() {
 
 function writePersistedProject(project) {
   try {
-    // Persist as soon as we have a location OR a floor plan — whichever comes first.
-    // This ensures projectLocation survives navigation before a floor plan is generated.
-    if (!project?.floorPlan?.rooms?.length && !project?.projectLocation) return;
+    // A project with no plan yet is still the open one, so it is kept too.
+    if (!project?.floorPlan?.rooms?.length && !project?.projectId) return;
     localStorage.setItem(PERSIST_KEY, JSON.stringify(project));
   } catch (err) {
     if (import.meta.env.DEV) console.warn("[Vision] Failed to persist project:", err);
@@ -172,15 +169,18 @@ export function ProjectProvider({ children }) {
     setBuildingContextRaw((prev) => ({ ...prev, ...updates }));
   }, []);
 
-  /* Auto-load on first mount:
-   *   1. If user has a persisted plan in localStorage → restore it.
-   *   2. Otherwise → load the demo project so gallery visitors see a house. */
+  /* On first load: the project that was open, if it still exists, otherwise your newest one.
+   * A plan saved without a project gets one, so later changes have somewhere to go. */
+  const loaded = useRef(false);
   useEffect(() => {
-    if (demoLoaded) return;
+    if (loaded.current) return;
+    loaded.current = true;
     setDemoLoaded(true);
 
-    const saved = readPersistedProject();
-    const src = saved || DEMO_PROJECT;
+    let saved = readPersistedProject();
+    if (saved?.projectId && !peekProject(saved.projectId)) saved = null;
+    const newest = saved ? null : peekProject();
+    const src = saved || (newest && { projectName: newest.name, floorPlan: newest.floor_plan, storyPlans: newest.story_plans, generateParams: newest.generate_params, projectId: newest.id }) || {};
     const srcParams = src.generateParams || null;
     const normalizedStoryPlans = (src.storyPlans || []).map((p) => normalizeVariant(p, srcParams));
     const normalizedFloorPlan = normalizeVariant(src.floorPlan, srcParams) || normalizedStoryPlans[0] || null;
@@ -191,13 +191,14 @@ export function ProjectProvider({ children }) {
     setGenerateParams(srcParams);
     setMaterials(src.materials || []);
     setBuildingContextRaw({ ...DEFAULT_BUILDING_CONTEXT, ...(src.buildingContext || {}) });
-    setMaxStep(src === DEMO_PROJECT ? 5 : (src.maxStep ?? 5));
+    setMaxStep(src.maxStep ?? 5);
     setProjectLocation(src.projectLocation || null);
-    setProjectId(saved ? saved.projectId || null : DEMO_PROJECT_ID);
+    setProjectId(src.projectId || null);
+    if (saved && !saved.projectId) projectsApi.create({ name: src.projectName || "New Project", floor_plan: normalizedFloorPlan, story_plans: normalizedStoryPlans.length ? normalizedStoryPlans : [normalizedFloorPlan], generate_params: srcParams }).then((p) => setProjectId(p.id));
     if (saved?.ragViolations) setRagViolations(saved.ragViolations);
     if (saved?.ragChecked) setRagChecked(saved.ragChecked);
     if (saved?.ragAllResolved) setRagAllResolved(saved.ragAllResolved);
-  }, [demoLoaded]);
+  }, []);
 
   /* Persist user's plan whenever it changes — so hard-refresh doesn't revert
    * to the demo. Skips until the first mount has loaded initial state. */

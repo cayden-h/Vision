@@ -16,7 +16,7 @@ const Job = lazy(() => import("./people/Jobs").then((m) => ({ default: m.Job }))
 const Editor = lazy(() => import("./editor/Editor"));
 const HouseScreen = lazy(() => import("./house/HouseScreen"));
 const BuildScreen = lazy(() => import("./project/BuildScreen"));
-const LandScreen = lazy(() => import("./project/LandScreen"));
+const LandScreen = lazy(() => import("./land/LandScreen"));
 const ScheduleScreen = lazy(() => import("./project/Schedule"));
 const SummaryScreen = lazy(() => import("./project/SummaryScreen"));
 

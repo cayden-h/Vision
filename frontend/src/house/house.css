@@ -27,7 +27,6 @@
 .house-look h2 { margin-top: 6px; font-size: 15px; font-weight: 600; }
 .part { display: grid; gap: 8px; }
 .part-head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; color: var(--muted); }
-.part-select { border: 0; background: none; font: inherit; color: var(--ink); text-align: right; cursor: pointer; }
 .swatches { display: flex; gap: 6px; margin-left: -3px; }
 .swatches button { width: 34px; height: 34px; padding: 3px; border-radius: 50%; border: 2px solid transparent; }
 .swatches button::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14); }

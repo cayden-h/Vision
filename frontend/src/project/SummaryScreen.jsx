@@ -9,7 +9,7 @@ import { useProject } from "../hooks/useProjectStore";
 import { CLADDING, ROOFING, finishesFor } from "../house/finishes";
 import { planSchedule, priceBuild, showDate } from "./build";
 import { useRecord } from "./useRecord";
-import { NoPlan } from "./BuildScreen";
+import NoPlan from "./NoPlan";
 import "./project.css";
 
 const HouseScene = lazy(() => import("../house/HouseScene"));

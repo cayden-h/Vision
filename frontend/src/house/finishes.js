@@ -39,7 +39,7 @@ export function finishesFor(plan) {
 
 /** Surfaces that exist only as photos fall back to the closest drawn one. */
 const DRAWN = { linen: "fabric", herringbone: "oak", travertine: "tile" };
-const textured = (name, color, extra = {}) => {
+export const textured = (name, color, extra = {}) => {
   const real = photo(name);
   if (real) return new THREE.MeshStandardMaterial({ ...extra, map: real.map, normalMap: real.normalMap, roughnessMap: real.roughnessMap, roughness: real.roughness, normalScale: new THREE.Vector2(real.normalScale, real.normalScale), color });
   const { map, normalMap } = surface(DRAWN[name] || name);

@@ -1,18 +1,24 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, events, useFrame, useThree } from "@react-three/fiber";
 import { Environment, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { EffectComposer, N8AO, SMAA, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { buildHouse, disposeHouse, FLOOR_GAP } from "./buildHouse";
 import { finishesFor, makeMaterials } from "./finishes";
 import Sky, { HAZE, SUN } from "./Sky";
-import Yard from "./Yard";
+import Yard, { Beds } from "./Yard";
+import Neighbourhood, { DragHome, SiteOrbit, SiteSun, standAt, walkRules } from "../land/Neighbourhood";
+import { sunAt } from "../land/street";
+import { placed } from "../land/shape";
 import Reflections from "./Reflections";
 import Exposure from "./Exposure";
 import Walker from "./Walker";
 import { model, useAssets } from "./assets";
 import { setLight as shine, traceLight } from "./light";
+
+/** Leaving the page before the first frame leaves nothing to listen on, which would otherwise throw. */
+const safeEvents = (store) => { const e = events(store), { connect } = e; return { ...e, connect: (target) => { if (target) connect(target); } }; };
 
 /** Order of work on site. Each stage keeps everything before it. */
 export const STAGES = ["lot", "foundation", "framing", "sheathing", "insulation", "drywall", "cladding", "finished"];
@@ -37,13 +43,13 @@ function Models({ list }) {
 }
 
 /** Traces daylight for the house in the background, then fades it in. */
-function Daylight({ house, materials, on, fade }) {
+function Daylight({ house, materials, on, fade, sun = SUN }) {
   const [light, setLight] = useState(null), invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
     let live = true, made = null;
-    const t = setTimeout(() => traceLight(house, materials, SUN).then((l) => { if (live) { made = l; fade.current = 0; fade.rooms = l.brightness; setLight(l); invalidate(); } else l.dispose(); }).catch(() => {}), 200);
+    const t = setTimeout(() => traceLight(house, materials, sun).then((l) => { if (live) { made = l; fade.current = 0; fade.rooms = l.brightness; setLight(l); invalidate(); } else l.dispose(); }).catch(() => {}), 200);
     return () => { live = false; clearTimeout(t); made?.dispose(); setLight(null); };
-  }, [house, invalidate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [house, invalidate, sun]); // eslint-disable-line react-hooks/exhaustive-deps
   useFrame((_, dt) => { if (light && fade.current < 1) { fade.current = Math.min(1, fade.current + Math.min(dt, 0.05) / 0.5); invalidate(); } shine(light, on ? fade.current : 0); });
   return null;
 }
@@ -104,7 +110,7 @@ function Stakes({ house, materials }) {
 
 const FULL = { lot: 0, foundation: 1, framing: 2, sheathing: 3, insulation: 4, drywall: 5, cladding: 6, finished: 7 };
 
-function House({ house, materials, roof, level, stage, walker, furniture }) {
+const House = memo(function House({ house, materials, roof, level, stage, walker, furniture }) {
   const s = FULL[stage] ?? 7, count = house.levels.length, top = level ?? count - 1, whole = top === count - 1;
   const outerSwap = s < 6 ? { cladding: "sheathing" } : undefined, roofSwap = s < 6 ? { roofing: "underlay", cladding: "sheathing" } : undefined;
   const show = (on, list, swap, shadow) => on && <Meshes list={list} materials={materials} swap={swap} shadow={shadow} />;
@@ -137,10 +143,10 @@ function House({ house, materials, roof, level, stage, walker, furniture }) {
       {s >= 6 && house.exits.map((e, i) => e.level <= top && <ExitDoor key={i} exit={e} materials={materials} walker={walker} />)}
     </group>
   );
-}
+});
 
 /** Frames the house and glides between views instead of jumping. */
-function Orbit({ house, active, view, interactive, spin }) {
+function Orbit({ house, active, view, interactive, spin, zoom }) {
   const { camera, size, invalidate } = useThree();
   const controls = useRef(), glide = useRef(null), first = useRef(true);
   const { w, d } = house.box, aspect = size.width / Math.max(1, size.height), high = house.height;
@@ -168,7 +174,7 @@ function Orbit({ house, active, view, interactive, spin }) {
   if (!active) return null;
   return (
     <OrbitControls
-      ref={controls} makeDefault enabled={interactive} enableDamping dampingFactor={0.08} enableZoom={interactive} autoRotate={spin} autoRotateSpeed={0.5}
+      ref={controls} makeDefault enabled={interactive} enableDamping dampingFactor={0.08} enableZoom={interactive && zoom} autoRotate={spin} autoRotateSpeed={0.5}
       enablePan={false} minDistance={18} maxDistance={Math.max(w, d) * 4} maxPolarAngle={Math.PI / 2 - 0.03} onStart={() => { glide.current = null; }}
     />
   );
@@ -187,10 +193,11 @@ function Refresh({ on }) { const invalidate = useThree((s) => s.invalidate); use
 /**
  * The house on its lot.
  * mode "orbit" turns around it, "walk" puts you inside at eye height.
+ * `site` puts it on a real street instead of the plain yard. See land/LandScreen.jsx for what it holds.
  * level limits what shows to that story and below, for looking in from above.
  */
 const HouseScene = forwardRef(function HouseScene(
-  { plan, lot, mode = "orbit", view = "front", roof = true, level = null, stage = "finished", interactive = true, furniture = true, spin = false, detail = true, jump, onMove, pad, tour, onTourEnd, label = "3D model of the house" }, ref,
+  { plan, lot, mode = "orbit", view = "front", roof = true, level = null, stage = "finished", interactive = true, zoom = true, furniture = true, spin = false, detail = true, jump, onMove, pad, tour, onTourEnd, site, label = "3D model of the house" }, ref,
 ) {
   useAssets();
   const finishes = useMemo(() => finishesFor(plan.stories?.[0] || plan), [plan]);
@@ -203,10 +210,28 @@ const HouseScene = forwardRef(function HouseScene(
   useEffect(() => () => kit.dispose(), [kit]);
   const walking = mode === "walk", reach = Math.max(house.box.w, house.box.d) * 0.72 + 22;
   useEffect(() => { if (!walking) walker.current = null; }, [walking]);
+  // On a real street the sun stands where it really would, seen from the home’s own direction.
+  const sun = useMemo(() => {
+    if (!site) return SUN;
+    const [e, up, s] = sunAt(site.hour), [x0, z0] = site.scene.move([0, 0]), [x1, z1] = site.scene.move([e, s]), t = (-site.settled.turn * Math.PI) / 180, x = x1 - x0, z = z1 - z0;
+    return new THREE.Vector3(Math.cos(t) * x + Math.sin(t) * z, up, -Math.sin(t) * x + Math.cos(t) * z).normalize();
+  }, [site?.hour, site?.scene, site?.settled.turn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spots = useMemo(() => {
+    if (!site) return null;
+    const { scene, settled: at } = site, home = [at.x, at.z], w = scene.lot.width, front = house.exits.find((e) => e.front && e.level === 0), to = (d) => front && [front.x + Math.sin(front.turn) * d, front.z + Math.cos(front.turn) * d], inLot = (p) => placed(p, at), reach = Math.max(house.box.d, house.box.w) / 2;
+    return {
+      street: standAt(house, at, [-w * 0.42, scene.lot.streetGap + 9], [home[0] + 4, home[1]]), across: standAt(house, at, [w * 0.5, scene.lot.streetGap + 33], home), along: standAt(house, at, [-w * 1.7, scene.lot.streetGap + 12], [w * 0.4, scene.lot.streetGap - 14]),
+      door: front ? standAt(house, at, inLot(to(17)), inLot(to(0))) : standAt(house, at, [0, -4], home), back: standAt(house, at, [at.x + 12, at.z - reach - 26], home), porch: front ? standAt(house, at, inLot(to(5)), inLot(to(60))) : null,
+    };
+  }, [house, site?.scene, site?.settled]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keep = useMemo(() => (site ? walkRules(house, site.scene, site.settled, site.replaced) : null), [house, site?.scene, site?.settled, site?.replaced]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [leap, setLeap] = useState(null);
+  useEffect(() => { if (site?.spot && walking) setLeap(site.spot.name === "inside" ? { level: 0, room: -1 } : spots[site.spot.name] || spots.street); }, [site?.spot]); // eslint-disable-line react-hooks/exhaustive-deps
   if (lost) return <div className="scene-lost"><p>The 3D view stopped.</p><button type="button" onClick={() => setLost(false)}>Restart it</button></div>;
 
   return (
     <Canvas
+      events={safeEvents}
       shadows="soft" dpr={[1, detail ? sharp : 1.5]} frameloop={walking || spin ? "always" : "demand"} camera={{ fov: 36, near: 1, far: 2400 }}
       gl={{ antialias: !detail, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1, powerPreference: "high-performance" }}
       role="img" aria-label={label}
@@ -214,21 +239,25 @@ const HouseScene = forwardRef(function HouseScene(
     >
       {/* Slower computers draw fewer pixels, so walking stays smooth. */}
       {walking && <PerformanceMonitor bounds={() => [38, 200]} iterations={6} onDecline={() => setSharp((d) => Math.max(1, d - 0.35))} />}
-      <fog attach="fog" args={[HAZE, 260, 1000]} />
-      <Sky />
+      <fog attach="fog" args={site ? [HAZE, 380, 1250] : [HAZE, 260, 1000]} />
+      <Sky sun={sun} />
       <Environment frames={1} resolution={128} environmentIntensity={0.95}><Sky light strength={1.15} /></Environment>
-      <directionalLight
-        key={`${Math.round(reach / 8)}`} position={SUN.clone().multiplyScalar(160)} intensity={3.3} color="#fff0d9" castShadow
-        shadow-mapSize={detail ? [4096, 4096] : [2048, 2048]} shadow-bias={-0.0002} shadow-normalBias={0.12} shadow-radius={3}
-        shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach} shadow-camera-near={20} shadow-camera-far={330}
-      />
-      {detail ? <Daylight fade={fade} house={house} materials={kit.all} on={(roof || walking) && FULL[stage] >= 5} /> : <PlainLight />}
-      <House house={house} materials={kit.all} roof={roof || walking} level={walking ? null : level} stage={stage} walker={walker} furniture={furniture} />
-      <Yard house={house} materials={kit.all} lot={lot} planted={stage === "finished"} paved={FULL[stage] >= 6} detail={detail} clearView={!walking} />
-      <Orbit house={house} active={!walking} view={view} interactive={interactive} spin={spin} />
+      {site ? <SiteSun sun={sun} site={site} walker={walker} walking={walking} ground={house.ground} /> : <directionalLight
+          key={`${Math.round(reach / 8)}`} position={SUN.clone().multiplyScalar(160)} intensity={3.3} color="#fff0d9" castShadow
+          shadow-mapSize={detail ? [4096, 4096] : [2048, 2048]} shadow-bias={-0.0002} shadow-normalBias={0.12} shadow-radius={3}
+          shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach} shadow-camera-near={20} shadow-camera-far={330}
+        />}
+      {detail && (!site || (walking && site.showHome)) ? <Daylight fade={fade} house={house} materials={kit.all} sun={sun} on={(roof || walking) && FULL[stage] >= 5} /> : <PlainLight />}
+      {(!site || site.showHome) && <House house={house} materials={kit.all} roof={roof || walking} level={walking ? null : level} stage={stage} walker={walker} furniture={furniture} />}
+      {site && <Neighbourhood house={house} materials={kit.all} site={site} walking={walking} />}
+      {site?.showHome && <Beds house={house} materials={kit.all} />}
+      {site && !walking && <SiteOrbit house={house} site={site} />}
+      {site?.showHome && !walking && <DragHome house={house} site={site} />}
+      {!site && <Yard house={house} materials={kit.all} lot={lot} planted={stage === "finished"} paved={FULL[stage] >= 6} detail={detail} clearView={!walking} />}
+      {!site && <Orbit house={house} active={!walking} view={view} interactive={interactive} spin={spin} zoom={zoom} />}
       {walking && detail && <Reflections house={house} materials={kit.all} walker={walker} light={fade} />}
-      {walking && <Walker house={house} state={walker} jump={jump} onMove={onMove} pad={pad} tour={tour} onTourEnd={onTourEnd} />}
-      <Refresh on={`${roof}${level}${stage}${furniture}${look}`} />
+      {walking && <Walker house={house} state={walker} site={site && { start: spots.street, keep, ghost: !site.showHome }} jump={leap || jump} onMove={onMove} pad={pad} tour={tour} onTourEnd={onTourEnd} />}
+      <Refresh on={`${roof}${level}${stage}${furniture}${look}${site?.version}`} />
       {detail && (
         <EffectComposer multisampling={0} enableNormalPass={false}>
           <N8AO aoRadius={walking ? 0.7 : 1.7} distanceFalloff={walking ? 0.3 : 1} intensity={walking ? 1 : 1.6} halfRes={!walking} quality="medium" color="#1a1510" />

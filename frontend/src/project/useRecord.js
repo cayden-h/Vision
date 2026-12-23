@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { projectsApi } from "../services/api";
 import { subscribe } from "../services/localStore";
 import { useProject } from "../hooks/useProjectStore";
+import { drawnFloors, openPlan } from "../editor/planOps";
 
 export function useLive(read, deps = []) {
   const [value, setValue] = useState(undefined), fn = useRef(read); fn.current = read;
@@ -18,9 +19,10 @@ export function useRecord(id) {
 /** Makes a project the open one, then goes to a screen. */
 export function useOpenProject() {
   const store = useProject(), navigate = useNavigate();
-  return (p, to = "/develop") => {
-    if (p.id !== store.projectId) { store.resetProject(); store.setProjectName(p.name); store.setProjectId(p.id); store.setGenerateParams(p.generate_params || null); if (p.story_plans?.length || p.floor_plan) store.setStoryPlans(p.story_plans?.length ? p.story_plans : [p.floor_plan]); }
-    if (to) navigate(to);
+  return (p, to = "/develop", state) => {
+    if (p.id !== store.projectId) { store.resetProject(); store.setProjectName(p.name); store.setProjectId(p.id); store.setGenerateParams(p.generate_params || null); const floors = drawnFloors(p.story_plans, p.floor_plan); if (floors) store.setStoryPlans(floors); }
+    if (to) navigate(to, { state });
   };
 }
-export const storiesOf = (p) => (p?.story_plans?.length ? p.story_plans : p?.floor_plan ? [p.floor_plan] : null);
+/** A saved project’s floors, completed the same way as in the editor, so every screen and both sides draw the same home. */
+export const storiesOf = (p) => { const floors = drawnFloors(p?.story_plans, p?.floor_plan); return floors && openPlan(floors); };

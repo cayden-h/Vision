@@ -2,11 +2,12 @@
  * How a home goes together: the layers, what each one costs, and how long it takes.
  *
  * Cost shares: NAHB, Cost of Constructing a Home 2024 (national builder survey, January 2025, Table 1).
- * Option factors and phase lengths are our own assumptions. They still need checking with local builders.
+ * Option factors, phase lengths and how early to decide are our own assumptions. They still need checking with local builders.
  */
 import { estimateCommercial, estimateHome } from "../planner/costEstimate";
 import { finishesFor } from "../house/finishes";
 import { livingArea } from "../editor/planOps";
+import { linesFor, RAIN } from "./costs";
 
 const DAY = 86400000;
 
@@ -42,15 +43,34 @@ export function priceBuild(stories, params = {}) {
   return { sqft, commercial, range, layers: commercial ? null : LAYERS.map((l, i) => ({ ...l, cost: base.mid * weights[i], choice: choiceFor(l, stories, params) })) };
 }
 
+/** What picking another option would add to the middle price, or take off it. */
+export const optionCost = (price, index, option) => { const l = price.layers[index]; return (l.cost / (l.choice?.[2] ?? 1)) * (option[2] - (l.choice?.[2] ?? 1)); };
+
 export const PHASES = [
-  { id: "permits", label: "Permits and site prep", weeks: 4, stage: "lot" }, { id: "dig", label: "Digging and grading", weeks: 2, stage: "lot" },
-  { id: "foundation", label: "Foundation", weeks: 4, stage: "foundation" }, { id: "frame", label: "Frame and roof trusses", weeks: 5, stage: "framing" },
-  { id: "roof", label: "Sheathing and roof", weeks: 3, stage: "sheathing" }, { id: "systems", label: "Plumbing, power and air", weeks: 4, stage: "sheathing" },
-  { id: "insulation", label: "Insulation", weeks: 1, stage: "insulation" }, { id: "drywall", label: "Drywall", weeks: 3, stage: "drywall" },
-  { id: "outside", label: "Siding and trim outside", weeks: 3, stage: "cladding" }, { id: "carpentry", label: "Cabinets and doors", weeks: 3, stage: "cladding" },
-  { id: "paint", label: "Paint and floors", weeks: 3, stage: "finished" }, { id: "fixtures", label: "Fixtures and appliances", weeks: 2, stage: "finished" },
-  { id: "final", label: "Final inspection and fixes", weeks: 1, stage: "finished" },
+  { id: "permits", label: "Permits and site prep", weeks: 4, stage: "lot", part: "ground", about: "The city reviews the plan, and the lot is cleared and marked.", decide: ["Approve the final plan", 2] },
+  { id: "dig", label: "Digging and grading", weeks: 2, stage: "lot", part: "ground", about: "Machines level the lot and dig for footings and pipes.", wet: true },
+  { id: "foundation", label: "Foundation", weeks: 4, stage: "foundation", part: "ground", about: "Pipes go in first, then steel, then concrete. The slab needs time to harden.", wet: true, decide: ["Slab or pier and beam", 3] },
+  { id: "frame", label: "Frame and roof trusses", weeks: 5, stage: "framing", part: "shell", about: "Walls and roof trusses go up, and you can see the real size of each room.", wet: true, decide: ["Windows and outside doors", 8] },
+  { id: "roof", label: "Sheathing and roof", weeks: 3, stage: "sheathing", part: "shell", about: "Panels and roofing close the home in, so rain stops being a problem inside.", wet: true, decide: ["Roof material and color", 4] },
+  { id: "systems", label: "Plumbing, power and air", weeks: 4, stage: "sheathing", part: "walls", about: "Pipes, wires and ducts run through the open walls. The city inspects them.", decide: ["Where lights and outlets go", 2] },
+  { id: "insulation", label: "Insulation", weeks: 1, stage: "insulation", part: "walls", about: "Insulation fills the outside walls and ceiling." },
+  { id: "drywall", label: "Drywall", weeks: 3, stage: "drywall", part: "walls", about: "Boards go up, joints are filled and sanded, and rooms take shape." },
+  { id: "outside", label: "Siding and trim outside", weeks: 3, stage: "cladding", part: "shell", about: "Siding, trim and outside paint.", wet: true, decide: ["Siding and outside colors", 5] },
+  { id: "carpentry", label: "Cabinets and doors", weeks: 3, stage: "cladding", part: "finish", about: "Cabinets, inside doors and trim go in.", decide: ["Cabinets and countertops", 10] },
+  { id: "paint", label: "Paint and floors", weeks: 3, stage: "finished", part: "finish", about: "Walls are painted, then floors go down.", decide: ["Paint colors and floors", 4] },
+  { id: "fixtures", label: "Fixtures and appliances", weeks: 2, stage: "finished", part: "finish", about: "Sinks, lights and appliances are connected.", decide: ["Appliances, lights and faucets", 8] },
+  { id: "final", label: "Final inspection and fixes", weeks: 1, stage: "finished", part: "finish", about: "The city’s last inspection, the driveway and yard, and a walk through with you.", decide: ["Your list of fixes", 0] },
 ];
+/** Homes only: what each phase costs. Every dollar of the middle price lands in exactly one phase. */
+export function phaseCosts(price) {
+  if (!price.layers) return null;
+  const of = (id) => price.layers.find((l) => l.id === id), whole = (...ids) => ids.reduce((n, id) => n + of(id).cost, 0), inside = linesFor(of("inside")), some = (...words) => inside.filter((l) => words.some((w) => l.label.startsWith(w))).reduce((n, l) => n + l.cost, 0);
+  const carpentry = some("Cabinets", "Trim"), paint = some("Paint", "Floors");
+  return { permits: whole("site"), dig: whole("foundation") / 3, foundation: (whole("foundation") * 2) / 3, frame: whole("framing"), roof: whole("sheathing", "roof"), systems: whole("systems"), insulation: whole("insulation"), drywall: whole("drywall"), outside: whole("outside"), carpentry, paint, fixtures: whole("inside") - carpentry - paint, final: whole("yard") };
+}
+/** Days with rain to expect between two dates, from ten years of San Antonio weather. */
+export function rainDays(from, to) { let n = 0; for (let d = from; d < to; d = addDays(d, 1)) n += RAIN[d.getMonth()] / new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); return Math.round(n); }
+
 /** Local dates, so a start date never shifts by a day across time zones. */
 export const toDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 export const fromDay = (text) => { const [y, m, d] = text.split("-").map(Number); return new Date(y, m - 1, d); };

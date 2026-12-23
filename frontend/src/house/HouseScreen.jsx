@@ -1,9 +1,12 @@
 import { useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import HouseViewer from "./HouseViewer";
+import StylePicker from "./StylePicker";
+import { Fold } from "../ui/controls";
+import NoPlan from "../project/NoPlan";
 import { useSavedPlan } from "../editor/useSavedPlan";
 import { useProject } from "../hooks/useProjectStore";
-import { BRICK_TINTS, CABINET_COLORS, CLADDING, DOOR_COLORS, FLOOR_COLORS, FLOORING, PAINT_COLORS, ROOFING, ROOF_COLORS, STYLES, STYLE_NAMES, WALL_COLORS, finishesFor, withCladding } from "./finishes";
+import { BRICK_TINTS, CABINET_COLORS, CLADDING, DOOR_COLORS, FLOOR_COLORS, FLOORING, PAINT_COLORS, ROOFING, ROOF_COLORS, STYLES, WALL_COLORS, finishesFor, withCladding } from "./finishes";
 import "./house.css";
 
 function Swatches({ label, colors, value, onChange }) {
@@ -12,7 +15,7 @@ function Swatches({ label, colors, value, onChange }) {
 function Part({ label, options, value, onChange, colors, color, onColor }) {
   return (
     <div className="part">
-      <div className="part-head"><span>{label}</span>{options && <select className="part-select" aria-label={`${label} material`} value={value} onChange={(e) => onChange(e.target.value)}>{Object.entries(options).map(([k, v]) => <option key={k} value={k}>{v.label || v}</option>)}</select>}</div>
+      {options ? <Fold label={label} value={value} onChange={onChange} options={Object.entries(options).map(([k, v]) => ({ value: k, label: v.label || v }))} /> : <div className="part-head">{label}</div>}
       <Swatches label={label} colors={colors} value={color} onChange={onColor} />
     </div>
   );
@@ -21,7 +24,7 @@ function Part({ label, options, value, onChange, colors, color, onColor }) {
 export default function HouseScreen() {
   const { stories, save } = useSavedPlan(), { projectName } = useProject(), navigate = useNavigate();
   const scene = useRef(null), location = useLocation();
-  if (!stories) return <div className="empty"><h2>No home to show yet</h2><p>Make a floor plan first.</p><button type="button" className="primary" onClick={() => navigate("/plan")}>New plan</button></div>;
+  if (!stories) return <NoPlan />;
 
   const look = finishesFor(stories[0]), style = STYLES[stories[0].style] ? stories[0].style : "Ranch", commercial = style === "Workshop";
   const set = (change) => save(stories.map((s) => ({ ...s, finishes: { ...(s.finishes || {}), ...change } })));
@@ -32,7 +35,7 @@ export default function HouseScreen() {
     <div className="house-screen">
       <HouseViewer ref={scene} stories={stories} startWalking={!!location.state?.walk} />
       <aside className="house-look" aria-label="Materials and colors">
-        {!commercial && <label className="field"><span className="field-head">Style</span><select className="select" value={style} onChange={(e) => setStyle(e.target.value)}>{STYLE_NAMES.map((n) => <option key={n}>{n}</option>)}</select></label>}
+        {!commercial && <StylePicker value={style} onChange={setStyle} />}
         <h2>Outside</h2>
         <Part label="Walls" options={CLADDING} value={look.cladding} onChange={(cladding) => set(withCladding(look.cladding, cladding))} colors={look.cladding === "brick" ? BRICK_TINTS : WALL_COLORS} color={look.wall} onColor={(wall) => set({ wall })} />
         <Part label="Roof" options={ROOFING} value={look.roofing} onChange={(roofing) => set({ roofing })} colors={ROOF_COLORS} color={look.roof} onColor={(c) => set({ roof: c })} />

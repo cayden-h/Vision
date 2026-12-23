@@ -1,4 +1,5 @@
 /** Shared form controls. */
+import { useId, useState } from "react";
 
 export const dollars = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
 export const number = (n) => Math.round(n).toLocaleString("en-US");
@@ -52,3 +53,21 @@ export function Stepper({ label, value, min, max, onChange }) {
   );
 }
 
+
+/** One choice that folds away. Closed, it is a single row with the current pick. Open, every option is a button. */
+export function Fold({ label, value, options, onChange }) {
+  const [open, setOpen] = useState(false), id = useId(), now = options.find((o) => o.value === value);
+  return (
+    <div className="fold" data-open={open}>
+      <button type="button" className="fold-head" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <span>{label}</span><b>{now?.label || value}</b>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <div className="fold-body" id={id}>
+        <div role="group" aria-label={label}>
+          {options.map((o) => <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.icon}<span>{o.label}</span></button>)}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "../hooks/useProjectStore";
 import { projectsApi } from "../services/api";
-import { openPlan } from "./planOps";
+import { drawnFloors, openPlan } from "./planOps";
 
 export function useSavedPlan() {
   const { floorPlan, storyPlans, setStoryPlans, generateParams, setGenerateParams, projectId } = useProject();
-  const source = storyPlans.length ? storyPlans : floorPlan?.rooms?.length ? [floorPlan] : null;
+  const source = useMemo(() => drawnFloors(storyPlans, floorPlan), [storyPlans, floorPlan]);
   // Older plans are completed once when opened, then kept as they are.
-  const stories = useMemo(() => (source ? openPlan(source) : null), [source?.[0], source?.length, storyPlans]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stories = useMemo(() => (source ? openPlan(source) : null), [source]);
   const [saved, setSaved] = useState(true), timer = useRef(null), pending = useRef(null);
 
   const flush = useCallback(() => {
@@ -20,7 +20,7 @@ export function useSavedPlan() {
   const queue = useCallback((data) => { pending.current = { id: projectId, data: { ...(pending.current?.data || {}), ...data } }; setSaved(false); clearTimeout(timer.current); timer.current = setTimeout(flush, 500); }, [projectId, flush]);
   useEffect(() => flush, [flush]);
 
-  const save = useCallback((next) => { setStoryPlans(next); queue({ floor_plan: next[0], story_plans: next }); }, [setStoryPlans, queue]);
+  const save = useCallback((next) => { setStoryPlans(next); queue({ floor_plan: next[0], story_plans: next, plan_saved_at: new Date().toISOString() }); }, [setStoryPlans, queue]);
   const saveParams = useCallback((change) => { const next = { ...generateParams, ...change }; setGenerateParams(next); queue({ generate_params: next }); }, [generateParams, setGenerateParams, queue]);
   return { stories, save, saved, params: generateParams || {}, saveParams };
 }

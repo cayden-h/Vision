@@ -42,6 +42,12 @@ export function weld(story) {
 }
 
 /** Makes any saved or generated plan ready to edit and to draw in 3D. */
+/** Floors that have rooms on them, or null when nothing is drawn yet. */
+export function drawnFloors(stories, first) {
+  const list = (stories?.length ? stories : first ? [first] : []).filter((s) => s?.rooms?.some((r) => (r.w ?? r.width) > 0.5 && (r.h ?? r.depth) > 0.5));
+  return list.length ? list : null;
+}
+
 export function openPlan(stories, { furniture = true, style } = {}) {
   return reframe(stories.map((raw, i) => {
     const plain = normaliseStory({ ...raw, rooms: (raw.rooms || []).map((r) => ({ ...r })) }), s = raw.furnished ? plain : weld(plain);

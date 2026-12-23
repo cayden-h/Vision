@@ -12,6 +12,7 @@ import {
   openingAt, overlapping, reframe, refurnish, remove, settle, splitRoom, turnItem,
 } from "./planOps";
 import { priceBuild } from "../project/build";
+import NoPlan from "../project/NoPlan";
 import { saveDxf } from "./saveDxf";
 import { useSavedPlan } from "./useSavedPlan";
 import "./editor.css";
@@ -228,7 +229,7 @@ export default function Editor() {
   }, [story, selection, act, undo, redo]);
 
   const model = useDeferredValue(useMemo(() => ({ stories }), [stories])), problems = useMemo(() => (stories ? checks(stories) : []), [stories]);
-  if (!stories) return <div className="empty"><h2>No floor plan yet</h2><p>Start from a budget, then change anything you like.</p><button type="button" className="primary" onClick={() => navigate("/plan")}>New plan</button></div>;
+  if (!stories) return <NoPlan />;
 
   const grow = () => { const next = addFloor(stories); if (!next) { flash("Stairs need a living room or hall of at least 11 by 11 ft with space behind it."); return; } apply(next); setFloor(next.length - 1); select(null); };
   const lot = params.lot ? { ...params.lot, front: SETBACKS.front, fits: story.width <= params.lot.width - SETBACKS.side * 2 + 0.1 && story.depth <= params.lot.depth - SETBACKS.front - SETBACKS.rear + 0.1 } : undefined;

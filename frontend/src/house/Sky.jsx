@@ -5,7 +5,7 @@ export const SUN = new THREE.Vector3(0.62, 0.72, 0.5).normalize();
 export const HAZE = "#dbe5ea";
 
 /** A soft daytime sky with high clouds, drawn in a shader so it needs no image. */
-export default function Sky({ strength = 1, light = false }) {
+export default function Sky({ strength = 1, light = false, sun = SUN }) {
   const material = useMemo(() => new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
     uniforms: { sun: { value: SUN }, strength: { value: strength }, light: { value: light ? 1 : 0 } },
@@ -30,5 +30,6 @@ export default function Sky({ strength = 1, light = false }) {
         #include <colorspace_fragment>
       }`,
   }), [strength, light]);
+  material.uniforms.sun.value = sun;
   return <mesh material={material} scale={900} frustumCulled={false}><sphereGeometry args={[1, 48, 32]} /></mesh>;
 }

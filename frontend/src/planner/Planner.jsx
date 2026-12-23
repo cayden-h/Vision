@@ -1,5 +1,5 @@
 import { Suspense, lazy, useDeferredValue, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   COMMERCIAL_PSF, FINISHES, HOME_PSF, HOME_SIZE,
   estimateCommercial, estimateHome, judgeBudget, judgeWideRange, waysToFit,
@@ -8,7 +8,7 @@ import { SETBACKS, generateHome, generateWorkshop, minHomeSize } from "./planGen
 import PlanDrawing from "./PlanDrawing";
 import { Segmented, Slider, Stepper, dollars, number } from "../ui/controls";
 import { openPlan } from "../editor/planOps";
-import { STYLE_NAMES } from "../house/finishes";
+import StylePicker from "../house/StylePicker";
 import { useProject } from "../hooks/useProjectStore";
 import { projectsApi } from "../services/api";
 import "./planner.css";
@@ -53,10 +53,7 @@ function HomeControls({ brief, set }) {
         <Stepper label="Baths" value={brief.baths} min={1} max={4} onChange={(baths) => set({ baths })} />
       </div>
       <Segmented label="Finishes" value={brief.finish} onChange={(finish) => set({ finish })} options={Object.entries(FINISHES).map(([value, f]) => ({ value, label: f.label }))} />
-      <label className="field">
-        <span className="field-head">Style</span>
-        <select className="select" value={brief.style} onChange={(e) => set({ style: e.target.value })}>{STYLE_NAMES.map((name) => <option key={name}>{name}</option>)}</select>
-      </label>
+      <StylePicker value={brief.style} onChange={(style) => set({ style })} />
       <Segmented label="Stories" value={brief.stories} onChange={(stories) => setShape({ stories })} options={[{ value: 1, label: "One" }, { value: 2, label: "Two" }]} />
       <Segmented label="Garage" value={brief.garage} onChange={(garage) => setShape({ garage })} options={[{ value: 0, label: "None" }, { value: 1, label: "1 car" }, { value: 2, label: "2 cars" }]} />
       <hr />
@@ -164,7 +161,9 @@ export default function Planner() {
   const [saving, setSaving] = useState(false);
   const sources = useRef(null);
   const navigate = useNavigate();
-  const project = useProject();
+  const project = useProject(), { state } = useLocation();
+  // Sent here from a project that has no plan yet, so the plan goes into that project.
+  const finish = !!state?.finish && state.finish === project.projectId;
 
   const isCommercial = mode === "commercial";
   const brief = isCommercial ? commercial : home;
@@ -182,22 +181,23 @@ export default function Planner() {
 
   const start = async () => {
     setSaving(true);
-    const name = isCommercial ? "New workshop" : `${brief.beds}-bedroom home`;
+    const name = finish ? project.projectName : isCommercial ? "New workshop" : `${brief.beds}-bedroom home`;
     const params = { ...brief, targetSF: brief.sqft, bedrooms: brief.beds, bathrooms: brief.baths, stories: stories.length, budget: { min: brief.budget, max: brief.budget }, commercial: isCommercial };
-    const saved = await projectsApi.create({ name, floor_plan: stories[0], story_plans: stories, generate_params: params });
+    const plans = { name, floor_plan: stories[0], story_plans: stories, generate_params: params, plan_saved_at: new Date().toISOString() };
+    const saved = await (finish ? projectsApi.update(project.projectId, plans) : projectsApi.create(plans));
     project.resetProject();
     project.setProjectName(name); project.setProjectId(saved.id); project.setGenerateParams(params); project.setStoryPlans(stories);
-    navigate("/develop");
+    navigate((finish && state.back) || "/develop");
   };
   const activeFloor = Math.min(floor, plan.stories.length - 1);
 
   return (
     <div className="planner">
       <header>
-        <strong>New plan</strong>
+        <strong>{finish ? project.projectName : "New plan"}</strong>
         <Segmented hideLabel label="Building type" value={mode} onChange={setMode} options={[{ value: "home", label: "Home" }, { value: "commercial", label: "Commercial" }]} />
         <button type="button" className="link" onClick={() => sources.current.showModal()}>How we estimate</button>
-        <button type="button" className="primary" disabled={saving} onClick={start}>Edit this plan</button>
+        <button type="button" className="primary" disabled={saving} onClick={start}>{finish ? "Use this plan" : "Edit this plan"}</button>
       </header>
 
       <aside aria-label="Your project">

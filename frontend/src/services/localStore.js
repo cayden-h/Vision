@@ -56,6 +56,9 @@ const find = (list, id, name) => {
   return item;
 };
 
+/** Read at once, for the first screen: one project, or the newest of your own. */
+export const peekProject = (id) => { const own = load().projects.filter((p) => p.owner !== "client").sort(newest("updated_at")), p = id ? load().projects.find((q) => q.id === id) : own[0]; return p ? clone(p) : null; };
+
 export const projectsApi = {
   list: async () => clone(load().projects.filter((p) => p.owner !== "client").sort(newest("updated_at"))),
   available: async () => clone(load().projects),
