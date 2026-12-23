@@ -1,7 +1,8 @@
 """
-Projects Router — MongoDB-backed CRUD with Clerk auth.
+Projects Router — MongoDB-backed CRUD.
 
-Every document is scoped to the authenticated user's Clerk user ID.
+There is no sign-in: every document belongs to one shared demo user.
+Add real authentication before this is exposed outside a local machine.
 """
 
 from __future__ import annotations
@@ -13,8 +14,10 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from app.auth import require_user, get_user_id
 from app.mongodb import get_db
+
+DEMO_USER_ID = "demo_gallery"
+
 
 router = APIRouter()
 
@@ -42,6 +45,7 @@ class ProjectCreate(BaseModel):
     notes: str = ""
     schedule: dict[str, Any] | None = None
     building_context: dict[str, Any] | None = None
+    location: dict[str, Any] | None = None  # { "city": "Detroit", "state": "MI" }
 
 
 class ProjectUpdate(BaseModel):
@@ -55,6 +59,14 @@ class ProjectUpdate(BaseModel):
     building_context: dict[str, Any] | None = None
     compliance_cache: dict[str, Any] | None = None
     diagnosis_cache: list[dict[str, Any]] | None = None
+    location: dict[str, Any] | None = None  # { "city": "Detroit", "state": "MI" }
+    plot: dict[str, Any] | None = None  # selected land parcel { address, lat, lng, price, lot_sf, zoning, url }
+    status: str | None = None            # e.g. "completed"
+    completed_at: str | None = None      # ISO timestamp set when builder finishes
+
+
+class ProjectScheduleUpdate(BaseModel):
+    schedule: dict[str, Any]
 
 
 # ---------------------------------------------------------------------------
@@ -63,12 +75,10 @@ class ProjectUpdate(BaseModel):
 
 @router.get("")
 async def list_projects(
-    user: dict = Depends(require_user),
     db=Depends(get_db),
 ) -> list[dict]:
     """List all projects belonging to the current user."""
-    user_id = get_user_id(user)
-    cursor = db.projects.find({"user_id": user_id}).sort("updated_at", -1)
+    cursor = db.projects.find({"user_id": DEMO_USER_ID, "status": {"$ne": "completed"}}).sort("updated_at", -1)
     docs = await cursor.to_list(200)
     return [_to_json(d) for d in docs]
 
@@ -76,14 +86,12 @@ async def list_projects(
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_project(
     body: ProjectCreate,
-    user: dict = Depends(require_user),
     db=Depends(get_db),
 ) -> dict:
     """Create a new project for the current user."""
-    user_id = get_user_id(user)
     now = datetime.now(timezone.utc)
     doc = {
-        "user_id": user_id,
+        "user_id": DEMO_USER_ID,
         "name": body.name,
         "generate_params": body.generate_params,
         "floor_plan": body.floor_plan,
@@ -92,6 +100,7 @@ async def create_project(
         "notes": body.notes,
         "schedule": body.schedule,
         "building_context": body.building_context,
+        "location": body.location or None,
         "created_at": now,
         "updated_at": now,
     }
@@ -100,10 +109,66 @@ async def create_project(
     return _to_json(doc)
 
 
+@router.get("/completed-count")
+async def completed_project_count(db=Depends(get_db)) -> dict:
+    """Return the total number of completed projects across all users."""
+    count = await db.projects.count_documents({"status": "completed"})
+    return {"count": count}
+
+
+@router.get("/available")
+async def list_available_projects(
+    db=Depends(get_db),
+) -> list[dict]:
+    """Return all homeowner projects available for builders to claim."""
+    cursor = db.projects.find({}).sort("created_at", -1)
+    docs = await cursor.to_list(200)
+    return [_to_json(d) for d in docs]
+
+
+@router.patch("/{project_id}/schedule")
+async def update_project_schedule(
+    project_id: str,
+    body: ProjectScheduleUpdate,
+    db=Depends(get_db),
+) -> dict:
+    """Update only the schedule field — no user_id check so builders can save to homeowner projects."""
+    try:
+        oid = ObjectId(project_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid project ID")
+
+    updates = {"schedule": body.schedule, "updated_at": datetime.now(timezone.utc)}
+    result = await db.projects.find_one_and_update(
+        {"_id": oid},
+        {"$set": updates},
+        return_document=True,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return _to_json(result)
+
+
+@router.get("/{project_id}/public")
+async def get_project_public(
+    project_id: str,
+    db=Depends(get_db),
+) -> dict:
+    """Read a project without user ownership check — for builders viewing homeowner projects."""
+    try:
+        oid = ObjectId(project_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid project ID")
+
+    doc = await db.projects.find_one({"_id": oid})
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return _to_json(doc)
+
+
 @router.get("/{project_id}")
 async def get_project(
     project_id: str,
-    user: dict = Depends(require_user),
     db=Depends(get_db),
 ) -> dict:
     """Get a single project (must belong to current user)."""
@@ -112,8 +177,7 @@ async def get_project(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid project ID")
 
-    user_id = get_user_id(user)
-    doc = await db.projects.find_one({"_id": oid, "user_id": user_id})
+    doc = await db.projects.find_one({"_id": oid, "user_id": DEMO_USER_ID})
     if doc is None:
         raise HTTPException(status_code=404, detail="Project not found")
     return _to_json(doc)
@@ -123,7 +187,6 @@ async def get_project(
 async def update_project(
     project_id: str,
     body: ProjectUpdate,
-    user: dict = Depends(require_user),
     db=Depends(get_db),
 ) -> dict:
     """Partial-update a project."""
@@ -132,12 +195,11 @@ async def update_project(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid project ID")
 
-    user_id = get_user_id(user)
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
     updates["updated_at"] = datetime.now(timezone.utc)
 
     result = await db.projects.find_one_and_update(
-        {"_id": oid, "user_id": user_id},
+        {"_id": oid, "user_id": DEMO_USER_ID},
         {"$set": updates},
         return_document=True,
     )
@@ -146,10 +208,47 @@ async def update_project(
     return _to_json(result)
 
 
+@router.patch("/{project_id}/finish")
+async def finish_project(
+    project_id: str,
+    db=Depends(get_db),
+) -> dict:
+    """Mark a project as completed. No ownership check — builders call this on homeowner projects."""
+    try:
+        oid = ObjectId(project_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid project ID")
+
+    now = datetime.now(timezone.utc)
+    result = await db.projects.find_one_and_update(
+        {"_id": oid},
+        {"$set": {"status": "completed", "completed_at": now, "updated_at": now}},
+        return_document=True,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Auto-message the homeowner via the project's conversation
+    conv = await db.conversations.find_one({"project_id": project_id})
+    if conv:
+        await db.messages.insert_one({
+            "conversation_id": str(conv["_id"]),
+            "sender_id": "system",
+            "sender_role": "builder",
+            "text": "🏗️ This project has been marked as complete. Thank you for building with Vision — it's been a pleasure working on your home!",
+            "created_at": now,
+        })
+        await db.conversations.update_one(
+            {"_id": conv["_id"]},
+            {"$set": {"last_message_at": now}},
+        )
+
+    return _to_json(result)
+
+
 @router.delete("/{project_id}", status_code=status.HTTP_200_OK)
 async def delete_project(
     project_id: str,
-    user: dict = Depends(require_user),
     db=Depends(get_db),
 ) -> dict:
     """Delete a project."""
@@ -158,8 +257,7 @@ async def delete_project(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid project ID")
 
-    user_id = get_user_id(user)
-    result = await db.projects.delete_one({"_id": oid, "user_id": user_id})
+    result = await db.projects.delete_one({"_id": oid, "user_id": DEMO_USER_ID})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Project not found")
     return {"deleted": True}

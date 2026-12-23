@@ -37,6 +37,16 @@ class FloorplanUpdateRequest(BaseModel):
     metadata: dict[str, Any] | None = None
 
 
+class DXFExportRequest(BaseModel):
+    floor_plan: dict[str, Any]
+    project_name: str = "Vision Project"
+
+
+class DXFExportAllRequest(BaseModel):
+    story_plans: list[dict[str, Any]]
+    project_name: str = "Vision Project"
+
+
 # ===========================================================================
 # Structural
 # ===========================================================================

@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { peekProject, projectsApi } from "../services/localStore";
 
 /**
  * Shared project state across all Tier 1 screens.
@@ -7,37 +8,79 @@ import { createContext, useContext, useState, useCallback } from "react";
  */
 const ProjectContext = createContext(null);
 
+/* ── localStorage persistence ─────────────────────────────────────────────── */
+const PERSIST_KEY = "vision:project:v2";
+
+function readPersistedProject() {
+  try {
+    const raw = localStorage.getItem(PERSIST_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.floorPlan?.rooms?.length && !parsed?.projectId) return null;
+    return parsed;
+  } catch (err) {
+    if (import.meta.env.DEV) console.warn("[Vision] Failed to read persisted project:", err);
+    return null;
+  }
+}
+
+function writePersistedProject(project) {
+  try {
+    // A project with no plan yet is still the open one, so it is kept too.
+    if (!project?.floorPlan?.rooms?.length && !project?.projectId) return;
+    localStorage.setItem(PERSIST_KEY, JSON.stringify(project));
+  } catch (err) {
+    if (import.meta.env.DEV) console.warn("[Vision] Failed to persist project:", err);
+  }
+}
+
+function clearPersistedProject() {
+  try {
+    localStorage.removeItem(PERSIST_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 /* ── Normalize API variant to canvas format ── */
 function normalizeVariant(v, params) {
   if (!v) return v;
-  // Already in local format (has .w on rooms)
-  if (v.rooms?.[0]?.w !== undefined) return v;
-
   const dims = v.dimensions || {};
+  const normalizeCanvasItem = (item) => ({
+    ...item,
+    x: item.x ?? 0,
+    y: item.y ?? 0,
+    w: item.width ?? item.w ?? 10,
+    h: item.depth ?? item.h ?? 10,
+  });
   const rooms = (v.rooms || []).map((r) => ({
+    ...normalizeCanvasItem(r),
     type: mapRoomType(r.type, r.label),
     label: r.label || r.type,
-    x: r.x ?? 0,
-    y: r.y ?? 0,
-    w: r.width ?? r.w ?? 10,
-    h: r.depth ?? r.h ?? 10,
     bearing: r.bearing || inferBearing(r, dims),
   }));
+  const restoredPlacedItems = Array.isArray(v.placed_items) ? v.placed_items.map(normalizeCanvasItem) : [];
+  // Rooms live in `rooms`. Older saves also listed them here, so drop those copies.
+  const placedItems = restoredPlacedItems.filter((item) => !item.isRoom);
+  const measuredWidth = rooms.length > 0 ? Math.max(...rooms.map((r) => (r.x ?? 0) + (r.w ?? 0))) : 40;
+  const measuredDepth = rooms.length > 0 ? Math.max(...rooms.map((r) => (r.y ?? 0) + (r.h ?? 0))) : 40;
 
   return {
+    ...v,
     id: v.id || `v-${Date.now()}`,
-    width: dims.footprint_width ?? Math.max(...rooms.map((r) => r.x + r.w), 40),
-    depth: dims.footprint_depth ?? Math.max(...rooms.map((r) => r.y + r.h), 40),
+    width: v.width ?? dims.footprint_width ?? measuredWidth,
+    depth: v.depth ?? dims.footprint_depth ?? measuredDepth,
     rooms,
     doors: v.doors || [],
     windows: v.windows || [],
     walls: v.walls || [],
-    totalSF: dims.total_sf ?? rooms.reduce((s, r) => s + r.w * r.h, 0),
+    placed_items: placedItems,
+    totalSF: v.totalSF ?? dims.total_sf ?? rooms.reduce((s, r) => s + r.w * r.h, 0),
     score: v.score ?? 0,
-    stories: params?.stories ?? 1,
-    style: params?.style ?? "Ranch",
+    stories: v.stories ?? params?.stories ?? 1,
+    style: v.style ?? params?.style ?? "Ranch",
     score_breakdown: v.score_breakdown,
-    perimeter: dims.perimeter,
+    perimeter: v.perimeter ?? dims.perimeter,
   };
 }
 
@@ -116,13 +159,93 @@ export function ProjectProvider({ children }) {
   const [projectId, setProjectId] = useState(null);           // MongoDB _id after first save
   const [buildingContext, setBuildingContextRaw] = useState(DEFAULT_BUILDING_CONTEXT);
   const [savedSchedule, setSavedSchedule] = useState(null);   // persisted schedule from MongoDB
+  const [projectLocation, setProjectLocation] = useState(null); // { city, state } — set at project creation, never touched by FloorPlanEditor
+  const [ragViolations, setRagViolations] = useState([]);      // RAG compliance violations from StructuralIntelligence
+  const [ragChecked, setRagChecked] = useState(false);         // true once compliance check has run for current plan
+  const [ragAllResolved, setRagAllResolved] = useState(false); // true once user resolved all compliance issues
+  const [demoLoaded, setDemoLoaded] = useState(false);        // prevent double-load
 
   const setBuildingContext = useCallback((updates) => {
     setBuildingContextRaw((prev) => ({ ...prev, ...updates }));
   }, []);
 
+  /* On first load: the project that was open, if it still exists, otherwise your newest one.
+   * A plan saved without a project gets one, so later changes have somewhere to go. */
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (loaded.current) return;
+    loaded.current = true;
+    setDemoLoaded(true);
+
+    let saved = readPersistedProject();
+    if (saved?.projectId && !peekProject(saved.projectId)) saved = null;
+    const newest = saved ? null : peekProject();
+    const src = saved || (newest && { projectName: newest.name, floorPlan: newest.floor_plan, storyPlans: newest.story_plans, generateParams: newest.generate_params, projectId: newest.id }) || {};
+    const srcParams = src.generateParams || null;
+    const normalizedStoryPlans = (src.storyPlans || []).map((p) => normalizeVariant(p, srcParams));
+    const normalizedFloorPlan = normalizeVariant(src.floorPlan, srcParams) || normalizedStoryPlans[0] || null;
+
+    setProjectName(src.projectName || "New Project");
+    setFloorPlanRaw(normalizedFloorPlan);
+    setStoryPlansRaw(normalizedStoryPlans);
+    setGenerateParams(srcParams);
+    setMaterials(src.materials || []);
+    setBuildingContextRaw({ ...DEFAULT_BUILDING_CONTEXT, ...(src.buildingContext || {}) });
+    setMaxStep(src.maxStep ?? 5);
+    setProjectLocation(src.projectLocation || null);
+    setProjectId(src.projectId || null);
+    if (saved && !saved.projectId) projectsApi.create({ name: src.projectName || "New Project", floor_plan: normalizedFloorPlan, story_plans: normalizedStoryPlans.length ? normalizedStoryPlans : [normalizedFloorPlan], generate_params: srcParams }).then((p) => setProjectId(p.id));
+    if (saved?.ragViolations) setRagViolations(saved.ragViolations);
+    if (saved?.ragChecked) setRagChecked(saved.ragChecked);
+    if (saved?.ragAllResolved) setRagAllResolved(saved.ragAllResolved);
+  }, []);
+
+  /* Persist user's plan whenever it changes — so hard-refresh doesn't revert
+   * to the demo. Skips until the first mount has loaded initial state. */
+  useEffect(() => {
+    if (!demoLoaded) return;
+    writePersistedProject({
+      projectName,
+      floorPlan,
+      storyPlans,
+      generateParams,
+      materials,
+      buildingContext,
+      maxStep,
+      projectLocation,
+      projectId,
+      ragViolations,
+      ragChecked,
+      ragAllResolved,
+    });
+  }, [demoLoaded, projectName, floorPlan, storyPlans, generateParams, materials, buildingContext, maxStep, projectLocation, projectId, ragViolations, ragChecked, ragAllResolved]);
+
+  /* Force an immediate localStorage write — used when the caller has just
+   * queued a state update (e.g. setStoryPlans) but wants the new values
+   * persisted right now rather than waiting for the next useEffect cycle.
+   * Pass the changed keys in `overrides`; everything else comes from the
+   * current closure snapshot. */
+  const persistNow = useCallback((overrides = {}) => {
+    writePersistedProject({
+      projectName,
+      floorPlan,
+      storyPlans,
+      generateParams,
+      materials,
+      buildingContext,
+      projectId,
+      maxStep,
+      projectLocation,
+      ragViolations,
+      ragChecked,
+      ragAllResolved,
+      ...overrides,
+    });
+  }, [projectName, floorPlan, storyPlans, generateParams, materials, buildingContext, maxStep, projectLocation, projectId, ragViolations, ragChecked, ragAllResolved]);
+
   /* Reset entire project state for a clean "new project" flow */
   const resetProject = useCallback(() => {
+    clearPersistedProject();
     setProjectName("New Project");
     setFloorPlanRaw(null);
     setAllVariantsRaw([]);
@@ -135,6 +258,10 @@ export function ProjectProvider({ children }) {
     setProjectId(null);
     setBuildingContextRaw(DEFAULT_BUILDING_CONTEXT);
     setSavedSchedule(null);
+    setProjectLocation(null);
+    setRagViolations([]);
+    setRagChecked(false);
+    setRagAllResolved(false);
   }, []);
 
   /* Wrap setters to normalize API data */
@@ -160,10 +287,10 @@ export function ProjectProvider({ children }) {
 
   // storyPlans setter — saves one floor plan per story and syncs floorPlan to story 1
   const setStoryPlans = useCallback((plans) => {
-    const arr = plans || [];
+    const arr = (plans || []).map((p) => normalizeVariant(p, generateParams));
     setStoryPlansRaw(arr);
     if (arr.length > 0) setFloorPlanRaw(arr[0]);
-  }, []);
+  }, [generateParams]);
 
   /* Derived values used across screens */
   const totalSF = floorPlan?.totalSF || generateParams?.targetSF || 2200;
@@ -185,7 +312,12 @@ export function ProjectProvider({ children }) {
     projectId, setProjectId,
     buildingContext, setBuildingContext,
     savedSchedule, setSavedSchedule,
+    projectLocation, setProjectLocation,
+    ragViolations, setRagViolations,
+    ragChecked, setRagChecked,
+    ragAllResolved, setRagAllResolved,
     resetProject,
+    persistNow,
     // Derived
     totalSF, stories, footprintWidth, footprintDepth,
     normalizeVariant,

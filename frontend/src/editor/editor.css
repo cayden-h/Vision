@@ -1,0 +1,80 @@
+.editor { display: grid; grid-template-columns: 188px minmax(0, 1fr) 372px; height: 100%; }
+.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+.ed-palette { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-right: 1px solid var(--line); min-height: 0; }
+.ed-palette .segmented button { padding: 0 4px; font-size: 13px; }
+.ed-list { overflow-y: auto; scrollbar-width: thin; min-height: 0; }
+.ed-list button { display: block; width: 100%; min-height: 36px; padding: 0 10px; border-radius: 8px; text-align: left; }
+.ed-list button:hover { background: var(--fill); }
+.ed-list button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.ed-list h3 { padding: 14px 10px 4px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.ed-list > div:first-child h3 { padding-top: 2px; }
+
+.ed-stage { position: relative; min-width: 0; min-height: 0; background: var(--surface); overflow: hidden; }
+.ed-board { position: absolute; inset: 52px 0 0; width: 100%; height: calc(100% - 52px); touch-action: none; user-select: none; cursor: default; }
+.ed-board.is-adding, .ed-board.is-adding * { cursor: crosshair !important; }
+.ed-grid { fill: none; stroke: rgb(0 0 0 / 0.045); }
+.ed-below { fill: none; stroke: rgb(0 0 0 / 0.16); stroke-width: 0.15; stroke-dasharray: 0.6 0.5; }
+.ed-room { cursor: move; }
+.ed-room:hover { fill: oklch(0.98 0.012 255); }
+.ed-room[data-on] { fill: oklch(0.965 0.02 255); }
+.ed-room[data-bad] { fill: oklch(0.95 0.035 30); }
+.ed-item { cursor: move; }
+.ed-item:hover .plan-item { stroke: var(--accent); }
+.ed-opening { cursor: grab; }
+.ed-opening:hover .plan-thin { stroke: var(--accent); stroke-width: 0.2; }
+.ed-selected > rect { fill: none; stroke: var(--accent); }
+.ed-selected > rect[data-bad] { stroke: var(--bad); }
+.ed-wall rect { fill: var(--surface); stroke: var(--accent); }
+.ed-wall:hover rect { fill: var(--accent); }
+.ed-wall.is-left, .ed-wall.is-right { cursor: ew-resize; }
+.ed-wall.is-top, .ed-wall.is-bottom { cursor: ns-resize; }
+.ed-tag text { fill: var(--accent); text-anchor: middle; dominant-baseline: central; font-weight: 500; paint-order: stroke; stroke: var(--surface); stroke-width: 0.3; }
+.ed-ghost { opacity: 0.6; }
+.ed-ghost .plan-thin, .ed-ghost .plan-item { stroke: var(--accent); stroke-width: 0.25; }
+
+.ed-tools { position: absolute; inset: 0 0 auto; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 52px; padding: 0 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.ed-tools > div { display: flex; align-items: center; gap: 4px; }
+.ed-tools > div:last-child { justify-self: end; gap: 10px; }
+.ed-tools .segmented button { min-height: 28px; padding: 0 12px; font-size: 14px; }
+.ed-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+.ed-zoom button { display: grid; place-items: center; width: 36px; height: 34px; border-radius: 8px; color: var(--muted); }
+.ed-zoom button:hover { background: var(--fill); color: var(--ink); }
+.ed-message { position: absolute; left: 50%; bottom: 16px; translate: -50%; max-width: calc(100% - 180px); padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--surface); font-size: 14px; text-align: center; pointer-events: none; animation: ed-rise 180ms ease-out; }
+@keyframes ed-rise { from { opacity: 0; scale: 0.97; } }
+
+.ed-side { display: grid; grid-template-rows: minmax(240px, 46%) minmax(0, 1fr); min-height: 0; border-left: 1px solid var(--line); }
+.ed-model { position: relative; background: #dbe5ea; }
+.ed-walk { position: absolute; right: 12px; bottom: 12px; min-height: 36px; padding: 0 14px; border-radius: 10px; background: var(--surface); font-weight: 500; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
+.ed-panel { overflow-y: auto; scrollbar-width: thin; }
+.ed-panel > section { display: grid; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.ed-panel > section:last-child { border-bottom: 0; }
+.ed-inspector strong { font-weight: 500; }
+.ed-sizes { display: flex; gap: 10px; }
+.feet { display: grid; gap: 4px; flex: 1; color: var(--muted); font-size: 13px; }
+.feet > span:last-child { display: flex; align-items: center; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.feet input { width: 100%; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+.feet > span:focus-within { border-color: var(--accent); }
+.ed-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ed-actions button { min-height: 34px; padding: 0 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.ed-actions button:hover:not(:disabled) { border-color: rgb(0 0 0 / 0.3); }
+.ed-actions .is-danger { color: var(--bad); margin-left: auto; }
+.ed-checks h3 { font-size: 15px; font-weight: 500; }
+.ed-checks ul { list-style: none; display: grid; gap: 2px; margin: -6px -8px 0; }
+.ed-checks button { width: 100%; min-height: 34px; padding: 5px 8px; border-radius: 8px; text-align: left; color: var(--muted); }
+.ed-checks button:hover { background: var(--fill); color: var(--ink); }
+
+@media (max-width: 1100px) { .editor { grid-template-columns: 172px minmax(0, 1fr) 300px; } }
+@media (max-width: 860px) {
+  .editor { display: block; overflow-y: auto; }
+  .ed-palette { border: 0; border-bottom: 1px solid var(--line); }
+  .ed-list { display: flex; gap: 4px; overflow-x: auto; }
+  .ed-list > div { display: flex; gap: 4px; }
+  .ed-list h3 { display: none; }
+  .ed-list button { width: auto; white-space: nowrap; min-height: 40px; background: var(--fill); }
+  .ed-stage { height: 62dvh; }
+  .ed-tools .note { display: none; }
+  .ed-side { display: block; border: 0; border-top: 1px solid var(--line); }
+  .ed-model { height: 300px; }
+  .ed-panel { overflow: visible; }
+}

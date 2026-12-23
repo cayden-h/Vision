@@ -1,182 +1,71 @@
-import { createBrowserRouter, RouterProvider, Outlet, useNavigate } from "react-router-dom";
-import { SignedIn, SignedOut, AuthenticateWithRedirectCallback } from "@clerk/clerk-react";
-import { ProjectProvider, useProject } from "./hooks/useProjectStore";
-import NavBar from "./components/shared/NavBar";
-import LandingPage from "./screens/Landing/LandingPage";
-import Dashboard from "./screens/Dashboard/Dashboard";
-import FloorPlanEditor from "./screens/FloorPlanEditor/FloorPlanEditor";
-import LayerEditor from "./screens/LayerEditor/LayerEditor";
-import FeasibilityDashboard from "./screens/FeasibilityDashboard/FeasibilityDashboard";
-import StructuralIntelligence from "./screens/StructuralIntelligence/StructuralIntelligence";
-import ExecutiveView from "./screens/ExecutiveView/ExecutiveView";
-import ScheduleTimeline from "./screens/ScheduleTimeline/ScheduleTimeline";
-import LoginScreen from "./screens/Auth/LoginScreen";
-import ProjectsScreen from "./screens/Projects/ProjectsScreen";
-import SettingsScreen from "./screens/Settings/SettingsScreen";
+import { lazy } from "react";
+import { createBrowserRouter, Navigate, RouterProvider, useNavigate } from "react-router-dom";
+import { ProjectProvider } from "./hooks/useProjectStore";
+import { UserTypeProvider, useUserType } from "./context/UserTypeContext";
+import Shell from "./shell/Shell";
+import Start from "./shell/Start";
 
-/* Auth guard — shows login when signed out, renders child routes when signed in */
-function AuthGuard() {
-  return (
-    <>
-      <SignedOut><LoginScreen /></SignedOut>
-      <SignedIn><Outlet /></SignedIn>
-    </>
-  );
-}
+const Planner = lazy(() => import("./planner/Planner"));
+const Home = lazy(() => import("./people/Home"));
+const Builders = lazy(() => import("./people/Builders"));
+const Messages = lazy(() => import("./people/Messages"));
+const Reviews = lazy(() => import("./people/Reviews"));
+const Jobs = lazy(() => import("./people/Jobs").then((m) => ({ default: m.Jobs })));
+const Requests = lazy(() => import("./people/Jobs").then((m) => ({ default: m.Requests })));
+const Job = lazy(() => import("./people/Jobs").then((m) => ({ default: m.Job })));
+const Editor = lazy(() => import("./editor/Editor"));
+const HouseScreen = lazy(() => import("./house/HouseScreen"));
+const BuildScreen = lazy(() => import("./project/BuildScreen"));
+const LandScreen = lazy(() => import("./land/LandScreen"));
+const ScheduleScreen = lazy(() => import("./project/Schedule"));
+const SummaryScreen = lazy(() => import("./project/SummaryScreen"));
 
-/* Main layout — project store + navbar + page outlet */
-function MainLayout() {
-  return (
-    <ProjectProvider>
-      <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-        <NavBar />
-        <main style={{ flex: 1, overflow: "hidden" }}>
-          <Outlet />
-        </main>
-      </div>
-    </ProjectProvider>
-  );
-}
-
-/* Guard — requires an active project (selected from Projects screen) */
-function RequireProject({ children }) {
-  const { projectId } = useProject();
+function Message({ title, children, action, to }) {
   const navigate = useNavigate();
+  return (
+    <div className="empty">
+      <h2>{title}</h2>
+      <p>{children}</p>
+      <button type="button" className="primary" onClick={() => navigate(to)}>{action}</button>
+    </div>
+  );
+}
 
-  if (!projectId) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          height: "100%",
-          background: "#0d1117",
-          fontFamily: "'Inter', sans-serif",
-          gap: 0,
-        }}
-      >
-        {/* Icon */}
-        <div
-          style={{
-            width: 64,
-            height: 64,
-            borderRadius: "50%",
-            background: "rgba(59,130,246,0.08)",
-            border: "1px solid rgba(59,130,246,0.2)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 24,
-          }}
-        >
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <path d="M6 6h8l6 6v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z" stroke="#3b82f6" strokeWidth="1.5" fill="none" />
-            <path d="M14 6v6h6" stroke="#3b82f6" strokeWidth="1.5" strokeLinejoin="round" />
-            <path d="M9 17h10M9 20h6" stroke="#3b82f6" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
-          </svg>
-        </div>
-
-        <h2
-          style={{
-            margin: "0 0 10px",
-            fontSize: 22,
-            fontWeight: 700,
-            color: "#f1f5f9",
-            letterSpacing: "-0.3px",
-          }}
-        >
-          No project selected
-        </h2>
-        <p
-          style={{
-            margin: "0 0 32px",
-            fontSize: 14,
-            color: "#64748b",
-            textAlign: "center",
-            maxWidth: 340,
-            lineHeight: 1.6,
-          }}
-        >
-          Please select or create a project first before accessing this section.
-        </p>
-
-        <div style={{ display: "flex", gap: 12 }}>
-          <button
-            onClick={() => navigate("/projects")}
-            style={{
-              padding: "11px 24px",
-              background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
-              border: "none",
-              borderRadius: 8,
-              color: "#fff",
-              fontSize: 14,
-              fontWeight: 600,
-              cursor: "pointer",
-              boxShadow: "0 2px 14px rgba(37,99,235,0.4)",
-            }}
-          >
-            Go to Projects
-          </button>
-          <button
-            onClick={() => navigate("/dashboard")}
-            style={{
-              padding: "11px 24px",
-              background: "transparent",
-              border: "1px solid #2a3548",
-              borderRadius: 8,
-              color: "#94a3b8",
-              fontSize: 14,
-              fontWeight: 500,
-              cursor: "pointer",
-            }}
-          >
-            Back to Dashboard
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return children;
+/** Builders review a client’s plan. Only the client changes it. */
+function RequireHomeowner({ children }) {
+  const { isBuilder } = useUserType();
+  return isBuilder
+    ? <Message title="Only the client can edit this plan" action="Go to jobs" to="/builderdashboard">You can see it from the job page, or switch to Residential.</Message>
+    : children;
 }
 
 const router = createBrowserRouter([
+  { path: "/", element: <Start /> },
   {
-    path: "/",
-    element: <LandingPage />,
-  },
-  {
-    path: "/login",
-    element: <LoginScreen />,
-  },
-  {
-    path: "/sso-callback",
-    element: <AuthenticateWithRedirectCallback />,
-  },
-  {
-    element: <AuthGuard />,
+    element: <Shell />,
     children: [
-      {
-        element: <MainLayout />,
-        children: [
-          { path: "dashboard", element: <Dashboard /> },
-          { path: "develop", element: <FloorPlanEditor /> },
-          { path: "edit", element: <LayerEditor /> },
-          { path: "feasibility", element: <FeasibilityDashboard /> },
-          { path: "structural", element: <StructuralIntelligence /> },
-          { path: "executive", element: <ExecutiveView /> },
-          { path: "schedule", element: <RequireProject><ScheduleTimeline /></RequireProject> },
-          { path: "projects", element: <ProjectsScreen /> },
-          { path: "settings", element: <SettingsScreen /> },
-        ],
-      },
+      { path: "dashboard", element: <Home /> },
+      { path: "projects", element: <Navigate to="/dashboard" replace /> },
+      { path: "browse", element: <Builders /> },
+      { path: "chat", element: <Messages /> },
+      ...[["plan", Planner], ["develop", Editor], ["preview3d", HouseScreen], ["edit", BuildScreen], ["feasibility", LandScreen], ["schedule", ScheduleScreen], ["executive", SummaryScreen]]
+        .map(([path, Screen]) => ({ path, element: <RequireHomeowner><Screen /></RequireHomeowner> })),
+      { path: "builderdashboard", element: <Jobs /> },
+      { path: "builderrequests", element: <Requests /> },
+      { path: "builderchat", element: <Messages key="builder" /> },
+      { path: "builderreviews", element: <Reviews /> },
+      { path: "client-project/:id", element: <Job /> },
+      { path: "*", element: <Navigate to="/" replace /> },
     ],
   },
 ]);
 
 export default function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <UserTypeProvider>
+      <ProjectProvider>
+        <RouterProvider router={router} />
+      </ProjectProvider>
+    </UserTypeProvider>
+  );
 }
-
