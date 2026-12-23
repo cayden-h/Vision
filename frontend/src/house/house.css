@@ -1,0 +1,51 @@
+.house-screen { display: grid; grid-template-columns: minmax(0, 1fr) 304px; height: 100%; }
+.house-view { position: relative; min-width: 0; min-height: 0; background: #dbe5ea; overflow: hidden; }
+.house-view.is-full { position: fixed; inset: 0; z-index: 100; width: 100vw; height: 100dvh; border-radius: 0; }
+.walk-start, .walk-bar { position: absolute; top: 16px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 14px; background: rgb(255 255 255 / 0.88); backdrop-filter: blur(14px); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); white-space: nowrap; }
+.walk-start button, .walk-bar button { min-height: 40px; padding: 0 16px; border-radius: 10px; transition: scale 150ms ease-out, background 150ms; }
+.walk-start button:hover, .walk-bar button:hover { background: rgb(0 0 0 / 0.06); }
+.walk-start button:active, .walk-bar button:active, .walk-pad button:active { scale: 0.97; }
+.walk-start .walk-in, .walk-bar button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.walk-bar strong { min-width: 116px; padding: 0 14px; font-weight: 600; }
+.walk-left { position: absolute; left: 16px; bottom: 16px; display: grid; gap: 10px; justify-items: start; }
+.walk-pad { display: grid; grid-template: "a f c" 48px "l b r" 48px / 48px 48px 48px; gap: 4px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.walk-pad button { display: grid; place-items: center; border-radius: 12px; background: rgb(255 255 255 / 0.88); backdrop-filter: blur(14px); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); transition: scale 150ms ease-out; }
+.walk-pad button:hover { background: rgb(255 255 255 / 0.98); }
+.pad-f { grid-area: f; } .pad-tl { grid-area: l; } .pad-b { grid-area: b; } .pad-tr { grid-area: r; }
+.house-views { position: absolute; bottom: 16px; left: 50%; translate: -50%; display: flex; gap: 8px; }
+.house-view .segmented { background: rgb(255 255 255 / 0.82); backdrop-filter: blur(14px); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); }
+.house-view .segmented button[aria-pressed="true"] { background: var(--ink); color: var(--surface); box-shadow: none; }
+.walk-corner { position: absolute; right: 16px; bottom: 16px; display: grid; gap: 8px; width: 218px; }
+.walk-map { padding: 10px; border-radius: 14px; background: rgb(255 255 255 / 0.88); backdrop-filter: blur(14px); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); }
+.walk-map svg { display: block; width: 100%; max-height: 190px; }
+.walk-room { fill: transparent; cursor: pointer; }
+.walk-room:hover { fill: oklch(0.52 0.16 255 / 0.16); }
+.walk-view { fill: oklch(0.52 0.16 255 / 0.28); }
+.walk-dot { fill: var(--accent); stroke: white; stroke-width: 0.4; }
+.walk-hint { max-width: 300px; padding: 9px 14px; border-radius: 10px; background: rgb(255 255 255 / 0.88); backdrop-filter: blur(14px); font-size: 14px; animation: ed-rise 200ms ease-out; pointer-events: none; }
+.house-look { display: flex; flex-direction: column; gap: 16px; padding: 20px; overflow-y: auto; scrollbar-width: thin; border-left: 1px solid var(--line); }
+.house-look h2 { margin-top: 6px; font-size: 15px; font-weight: 600; }
+.part { display: grid; gap: 8px; }
+.part-head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; color: var(--muted); }
+.part-select { border: 0; background: none; font: inherit; color: var(--ink); text-align: right; cursor: pointer; }
+.swatches { display: flex; gap: 6px; margin-left: -3px; }
+.swatches button { width: 34px; height: 34px; padding: 3px; border-radius: 50%; border: 2px solid transparent; }
+.swatches button::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14); }
+.swatches button[aria-pressed="true"] { border-color: var(--ink); }
+.house-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; padding-top: 12px; }
+.house-actions button { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.house-actions button:hover { border-color: rgb(0 0 0 / 0.3); }
+.scene-lost { display: grid; place-content: center; justify-items: center; gap: 10px; height: 100%; color: var(--muted); }
+.scene-lost button { min-height: 38px; padding: 0 16px; border-radius: 10px; background: var(--ink); color: var(--surface); }
+@keyframes ed-rise { from { opacity: 0; scale: 0.97; } }
+@media (max-width: 860px) {
+  .house-screen { display: block; overflow-y: auto; }
+  .house-view { height: 64dvh; }
+  .house-look { border: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .walk-corner { width: 128px; right: 10px; bottom: 10px; }
+  .walk-left { left: 10px; bottom: 10px; max-width: calc(100% - 158px); }
+  .walk-hint { font-size: 13px; }
+  .walk-start, .walk-bar { top: 10px; }
+  .walk-start button, .walk-bar button { padding: 0 11px; font-size: 14px; }
+  .walk-bar strong { display: none; }
+}

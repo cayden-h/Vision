@@ -10,18 +10,11 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from app.auth import optional_user, get_user_id
 from app.mongodb import get_db
 
 DEMO_USER_ID = "demo_gallery"
 
 router = APIRouter()
-
-
-def _resolve_user_id(user: dict | None) -> str:
-    if user is None:
-        return DEMO_USER_ID
-    return get_user_id(user)
 
 
 def _to_json(doc: dict) -> dict:
@@ -42,10 +35,9 @@ class BuilderRequestCreate(BaseModel):
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_builder_request(
     body: BuilderRequestCreate,
-    user=Depends(optional_user),
     db=Depends(get_db),
 ) -> dict[str, Any]:
-    homeowner_id = _resolve_user_id(user)
+    homeowner_id = DEMO_USER_ID
 
     # Prevent duplicate pending requests for same project+builder
     existing = await db.builder_requests.find_one({
@@ -90,10 +82,9 @@ async def list_all_approved_requests(db=Depends(get_db)) -> list[dict[str, Any]]
 
 @router.get("")
 async def list_builder_requests(
-    user=Depends(optional_user),
     db=Depends(get_db),
 ) -> list[dict[str, Any]]:
-    homeowner_id = _resolve_user_id(user)
+    homeowner_id = DEMO_USER_ID
     cursor = db.builder_requests.find({"homeowner_id": homeowner_id}).sort("created_at", -1)
     docs = await cursor.to_list(200)
     return [_to_json(d) for d in docs]

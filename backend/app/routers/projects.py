@@ -1,7 +1,8 @@
 """
-Projects Router — MongoDB-backed CRUD with Clerk auth.
+Projects Router — MongoDB-backed CRUD.
 
-Every document is scoped to the authenticated user's Clerk user ID.
+There is no sign-in: every document belongs to one shared demo user.
+Add real authentication before this is exposed outside a local machine.
 """
 
 from __future__ import annotations
@@ -13,17 +14,10 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from app.auth import require_user, optional_user, get_user_id
+from app.mongodb import get_db
 
 DEMO_USER_ID = "demo_gallery"
 
-
-def _resolve_user_id(user: dict | None) -> str:
-    """Return real Clerk user ID, or demo fallback when unauthenticated."""
-    if user is None:
-        return DEMO_USER_ID
-    return get_user_id(user)
-from app.mongodb import get_db
 
 router = APIRouter()
 
@@ -81,12 +75,10 @@ class ProjectScheduleUpdate(BaseModel):
 
 @router.get("")
 async def list_projects(
-    user: dict | None = Depends(optional_user),
     db=Depends(get_db),
 ) -> list[dict]:
     """List all projects belonging to the current user."""
-    user_id = _resolve_user_id(user)
-    cursor = db.projects.find({"user_id": user_id, "status": {"$ne": "completed"}}).sort("updated_at", -1)
+    cursor = db.projects.find({"user_id": DEMO_USER_ID, "status": {"$ne": "completed"}}).sort("updated_at", -1)
     docs = await cursor.to_list(200)
     return [_to_json(d) for d in docs]
 
@@ -94,14 +86,12 @@ async def list_projects(
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_project(
     body: ProjectCreate,
-    user: dict | None = Depends(optional_user),
     db=Depends(get_db),
 ) -> dict:
     """Create a new project for the current user."""
-    user_id = _resolve_user_id(user)
     now = datetime.now(timezone.utc)
     doc = {
-        "user_id": user_id,
+        "user_id": DEMO_USER_ID,
         "name": body.name,
         "generate_params": body.generate_params,
         "floor_plan": body.floor_plan,
@@ -179,7 +169,6 @@ async def get_project_public(
 @router.get("/{project_id}")
 async def get_project(
     project_id: str,
-    user: dict | None = Depends(optional_user),
     db=Depends(get_db),
 ) -> dict:
     """Get a single project (must belong to current user)."""
@@ -188,8 +177,7 @@ async def get_project(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid project ID")
 
-    user_id = _resolve_user_id(user)
-    doc = await db.projects.find_one({"_id": oid, "user_id": user_id})
+    doc = await db.projects.find_one({"_id": oid, "user_id": DEMO_USER_ID})
     if doc is None:
         raise HTTPException(status_code=404, detail="Project not found")
     return _to_json(doc)
@@ -199,7 +187,6 @@ async def get_project(
 async def update_project(
     project_id: str,
     body: ProjectUpdate,
-    user: dict | None = Depends(optional_user),
     db=Depends(get_db),
 ) -> dict:
     """Partial-update a project."""
@@ -208,12 +195,11 @@ async def update_project(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid project ID")
 
-    user_id = _resolve_user_id(user)
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
     updates["updated_at"] = datetime.now(timezone.utc)
 
     result = await db.projects.find_one_and_update(
-        {"_id": oid, "user_id": user_id},
+        {"_id": oid, "user_id": DEMO_USER_ID},
         {"$set": updates},
         return_document=True,
     )
@@ -263,7 +249,6 @@ async def finish_project(
 @router.delete("/{project_id}", status_code=status.HTTP_200_OK)
 async def delete_project(
     project_id: str,
-    user: dict | None = Depends(optional_user),
     db=Depends(get_db),
 ) -> dict:
     """Delete a project."""
@@ -272,8 +257,7 @@ async def delete_project(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid project ID")
 
-    user_id = _resolve_user_id(user)
-    result = await db.projects.delete_one({"_id": oid, "user_id": user_id})
+    result = await db.projects.delete_one({"_id": oid, "user_id": DEMO_USER_ID})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Project not found")
     return {"deleted": True}

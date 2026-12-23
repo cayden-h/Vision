@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect } from "react";
 import { DEMO_PROJECT } from "../data/demoProject";
+import { DEMO_PROJECT_ID } from "../services/localStore";
 
 /**
  * Shared project state across all Tier 1 screens.
@@ -9,7 +10,7 @@ import { DEMO_PROJECT } from "../data/demoProject";
 const ProjectContext = createContext(null);
 
 /* ── localStorage persistence ─────────────────────────────────────────────── */
-const PERSIST_KEY = "vision:project:v1";
+const PERSIST_KEY = "vision:project:v2";
 
 function readPersistedProject() {
   try {
@@ -62,12 +63,8 @@ function normalizeVariant(v, params) {
     bearing: r.bearing || inferBearing(r, dims),
   }));
   const restoredPlacedItems = Array.isArray(v.placed_items) ? v.placed_items.map(normalizeCanvasItem) : [];
-  const placedItems = restoredPlacedItems.length > 0 && !restoredPlacedItems.some((item) => item.isRoom)
-    ? [
-        ...rooms.map((room, i) => ({ id: room.id || `room-${v.id || "plan"}-${i}`, isRoom: true, ...room })),
-        ...restoredPlacedItems,
-      ]
-    : restoredPlacedItems;
+  // Rooms live in `rooms`. Older saves also listed them here, so drop those copies.
+  const placedItems = restoredPlacedItems.filter((item) => !item.isRoom);
   const measuredWidth = rooms.length > 0 ? Math.max(...rooms.map((r) => (r.x ?? 0) + (r.w ?? 0))) : 40;
   const measuredDepth = rooms.length > 0 ? Math.max(...rooms.map((r) => (r.y ?? 0) + (r.h ?? 0))) : 40;
 
@@ -196,7 +193,7 @@ export function ProjectProvider({ children }) {
     setBuildingContextRaw({ ...DEFAULT_BUILDING_CONTEXT, ...(src.buildingContext || {}) });
     setMaxStep(src === DEMO_PROJECT ? 5 : (src.maxStep ?? 5));
     setProjectLocation(src.projectLocation || null);
-    if (saved?.projectId) setProjectId(saved.projectId);
+    setProjectId(saved ? saved.projectId || null : DEMO_PROJECT_ID);
     if (saved?.ragViolations) setRagViolations(saved.ragViolations);
     if (saved?.ragChecked) setRagChecked(saved.ragChecked);
     if (saved?.ragAllResolved) setRagAllResolved(saved.ragAllResolved);

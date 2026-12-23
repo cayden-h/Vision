@@ -15,10 +15,6 @@ class Settings(BaseSettings):
     mongodb_url: str = ""
     mongodb_db_name: str = "vision"
 
-    # Clerk auth
-    clerk_secret_key: str = ""
-    clerk_jwks_url: str = "https://eternal-airedale-89.clerk.accounts.dev/.well-known/jwks.json"
-
     # Gemini / Google AI
     gemini_api_key: str = ""
 

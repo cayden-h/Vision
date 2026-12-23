@@ -10,18 +10,11 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from app.auth import optional_user
 from app.mongodb import get_db
 
 DEMO_USER_ID = "demo_gallery"
 
 router = APIRouter()
-
-
-def _resolve_uid(user: dict | None) -> str:
-    if user is None:
-        return DEMO_USER_ID
-    return user.get("sub") or user.get("id") or DEMO_USER_ID
 
 
 def _conv_to_json(doc: dict) -> dict:
@@ -112,10 +105,9 @@ def _archive_sort_field(role: str) -> str:
 @router.get("/conversations/archived")
 async def list_archived_conversations(
     role: str = Query("homeowner"),
-    user=Depends(optional_user),
     db=Depends(get_db),
 ) -> list[dict[str, Any]]:
-    uid = _resolve_uid(user)
+    uid = DEMO_USER_ID
     cursor = db.conversations.find(_archived_filter(uid, role)).sort(_archive_sort_field(role), -1)
     docs = await cursor.to_list(200)
     return [_conv_to_json(d) for d in docs]
@@ -124,10 +116,9 @@ async def list_archived_conversations(
 @router.get("/conversations")
 async def list_conversations(
     role: str = Query("homeowner"),
-    user=Depends(optional_user),
     db=Depends(get_db),
 ) -> list[dict[str, Any]]:
-    uid = _resolve_uid(user)
+    uid = DEMO_USER_ID
     cursor = db.conversations.find(_active_filter(uid, role)).sort("last_message_at", -1)
     docs = await cursor.to_list(200)
     return [_conv_to_json(d) for d in docs]
@@ -147,13 +138,12 @@ async def get_messages(
 async def send_message(
     conv_id: str,
     body: SendMessageBody,
-    user=Depends(optional_user),
     db=Depends(get_db),
 ) -> dict[str, Any]:
     if not body.text.strip():
         raise HTTPException(status_code=400, detail="text cannot be empty")
 
-    uid = _resolve_uid(user)
+    uid = DEMO_USER_ID
     now = datetime.now(timezone.utc)
 
     doc = {
